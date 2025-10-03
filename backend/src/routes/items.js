@@ -1,62 +1,120 @@
-const express = require('express');
-const fs = require('fs');
-const path = require('path');
+const express = require("express");
+const { readFile, writeFile } = require("fs").promises;
+const fs = require("fs");
+const path = require("path");
 const router = express.Router();
-const DATA_PATH = path.join(__dirname, '../../../data/items.json');
 
-// Utility to read data (intentionally sync to highlight blocking issue)
-function readData() {
-  const raw = fs.readFileSync(DATA_PATH);
-  return JSON.parse(raw);
+// Allow overriding data path via env (useful in tests)
+const DEFAULT_DATA_PATH = path.join(__dirname, "../../../data/items.json");
+
+const DATA_PATH = process.env.DATA_PATH || DEFAULT_DATA_PATH;
+
+// helper to safely parse JSON and handle errors
+function safeJSONParse(buf) {
+  try {
+    return JSON.parse(buf.toString("utf8"));
+  } catch (e) {
+    const err = new Error("Corrupted JSON in items data store");
+    err.status = 500;
+    throw err;
+  }
 }
 
-// GET /api/items
-router.get('/', (req, res, next) => {
+// Async utility to read items non‑blocking
+async function readItems() {
+  const raw = await readFile(DATA_PATH);
+  return safeJSONParse(raw);
+}
+
+// Async utility to persist items non‑blocking
+async function writeItems(items) {
+  const tmpPath = DATA_PATH + ".tmp";
+
+  // wrote atomically to reduce corruption risk on crashes.
+  await writeFile(tmpPath, JSON.stringify(items, null, 2), "utf8");
+  await fs.promises.rename(tmpPath, DATA_PATH);
+}
+
+// GET /api/items?q=&page=&limit=
+router.get("/", async (req, res, next) => {
   try {
-    const data = readData();
-    const { limit, q } = req.query;
-    let results = data;
+    const q = String(req.query.q || "")
+      .trim()
+      .toLowerCase();
+    const page = Math.max(1, parseInt(req.query.page || "1", 10));
+    const limit = Math.min(
+      100,
+      Math.max(1, parseInt(req.query.limit || "20", 10))
+    );
 
+    const all = await readItems();
+    let filtered = all;
     if (q) {
-      // Simple substring search (sub‑optimal)
-      results = results.filter(item => item.name.toLowerCase().includes(q.toLowerCase()));
+      filtered = all.filter(
+        (i) =>
+          String(i.name).toLowerCase().includes(q) ||
+          String(i.category).toLowerCase().includes(q)
+      );
     }
+    const total = filtered.length;
+    const start = (page - 1) * limit;
+    const end = start + limit;
+    const pageItems = filtered.slice(start, end);
 
-    if (limit) {
-      results = results.slice(0, parseInt(limit));
-    }
-
-    res.json(results);
+    res.json({
+      items: pageItems,
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    });
   } catch (err) {
     next(err);
   }
 });
 
 // GET /api/items/:id
-router.get('/:id', (req, res, next) => {
+router.get("/:id", async (req, res, next) => {
   try {
-    const data = readData();
-    const item = data.find(i => i.id === parseInt(req.params.id));
-    if (!item) {
-      const err = new Error('Item not found');
-      err.status = 404;
-      throw err;
+    const id = Number(req.params.id);
+    if (Number.isNaN(id)) {
+      const e = new Error("Invalid id");
+      e.status = 400;
+      throw e;
     }
-    res.json(item);
+    const items = await readItems();
+    const found = items.find((i) => Number(i.id) === id);
+    if (!found) {
+      const e = new Error("Item not found");
+      e.status = 404;
+      throw e;
+    }
+    res.json(found);
   } catch (err) {
     next(err);
   }
 });
 
 // POST /api/items
-router.post('/', (req, res, next) => {
+router.post("/", async (req, res, next) => {
   try {
-    // TODO: Validate payload (intentional omission)
-    const item = req.body;
-    const data = readData();
-    item.id = Date.now();
-    data.push(item);
-    fs.writeFileSync(DATA_PATH, JSON.stringify(data, null, 2));
+    // minimal validation (should be more robust in real app)
+    const { name, category, price } = req.body || {};
+    if (!name || !category || typeof price !== "number") {
+      const e = new Error(
+        "Invalid payload: name, category, price (number) are required"
+      );
+      e.status = 422;
+      throw e;
+    }
+    const items = await readItems();
+    const newId =
+      (items.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0) || 0) + 1;
+    const item = { id: newId, name, category, price };
+    items.push(item);
+
+    await writeItems(items);
+
     res.status(201).json(item);
   } catch (err) {
     next(err);

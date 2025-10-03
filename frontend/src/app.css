@@ -1,0 +1,81 @@
+/* This fast forward css is to to hit the “UI/UX polish” ask. It's only basic styling */
+.container {
+  max-width: 720px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+.toolbar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+input {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+select {
+  padding: 0.45rem 0.5rem;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+.row {
+  padding: 0.5rem 0.25rem;
+  border-bottom: 1px solid #f0f0f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.muted {
+  color: #666;
+  margin-left: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.pager {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+button {
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #ddd;
+  background: #fafafa;
+  cursor: pointer;
+}
+button[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.skeleton {
+  animation: pulse 1.1s ease-in-out infinite;
+  background: #f6f7f8;
+  padding: 0.75rem;
+  border-radius: 8px;
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 0.8;
+  }
+}
+
+.error {
+  color: #b00020;
+  background: #ffe5e8;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+}
